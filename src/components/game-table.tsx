@@ -156,7 +156,7 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     paddingHorizontal: 16,
   },
-  topRight: { minWidth: 60, alignItems: 'flex-end' },
+  topRight: { minWidth: 60, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 16 },
   exit: { color: Table.feltText, fontSize: 17, fontWeight: 600, minWidth: 60 },
   score: { color: Table.feltText, fontSize: 22, fontWeight: 800 },
   muted: { color: Table.feltTextMuted, fontSize: 14, fontWeight: 500 },

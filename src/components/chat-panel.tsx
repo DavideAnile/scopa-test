@@ -39,6 +39,8 @@ type Props = {
   onReact: (id: number, emoji: string | null) => void;
   /** Contatore delle reazioni dell'avversario ai miei messaggi (cresce a ogni nuova). */
   opponentReactions: number;
+  /** Cambia il testo di un mio messaggio. */
+  onEdit: (id: number, text: string) => void;
 };
 
 export function ChatPanel({
@@ -51,6 +53,7 @@ export function ChatPanel({
   typingName,
   onReact,
   opponentReactions,
+  onEdit,
 }: Props) {
   const stickersEnabled = stickerToken !== null;
   const stickerSource = (id: string) => {
@@ -67,6 +70,8 @@ export function ChatPanel({
   // Messaggio su cui si sta scegliendo la reazione (barretta delle emoji aperta).
   const [reactingTo, setReactingTo] = useState<number | null>(null);
   const [reactionsSeen, setReactionsSeen] = useState(opponentReactions);
+  // Mio messaggio che sto modificando: il suo testo è nel campo in basso.
+  const [editing, setEditing] = useState<{ id: number; text: string } | null>(null);
 
   const unread = open
     ? 0
@@ -99,12 +104,38 @@ export function ChatPanel({
     setSeen(messages.length);
     setReactionsSeen(opponentReactions);
     setReactingTo(null);
+    cancelEdit();
     setOpen(false);
   };
 
   const changeDraft = (text: string) => {
     setDraft(text);
-    onTyping?.(text.trim().length > 0);
+    // Correggere un messaggio non è "scrivere": all'altro non si dice niente.
+    if (!editing) onTyping?.(text.trim().length > 0);
+  };
+
+  const startEdit = (m: ChatMessage) => {
+    onTyping?.(false);
+    setReactingTo(null);
+    setStickersOpen(false);
+    setEditing({ id: m.id, text: m.text });
+    setDraft(m.text);
+  };
+
+  const cancelEdit = () => {
+    if (!editing) return;
+    setEditing(null);
+    setDraft('');
+  };
+
+  /** Il tasto di invio: manda il messaggio, oppure salva la modifica. */
+  const submit = () => {
+    if (!editing) return send(draft);
+    const t = draft.trim();
+    if (!t) return;
+    if (t !== editing.text) onEdit(editing.id, t);
+    setEditing(null);
+    setDraft('');
   };
 
   const send = (text: string) => {
@@ -151,7 +182,7 @@ export function ChatPanel({
               onContentSizeChange={() => scroll.current?.scrollToEnd({ animated: true })}>
               {messages.length === 0 && (
                 <Text style={styles.empty}>
-                  Nessun messaggio. Saluta il tuo avversario!{'\n'}Tieni premuto un messaggio per reagire.
+                  Nessun messaggio. Saluta il tuo avversario!{'\n'}Tieni premuto un messaggio per reagire o modificarlo.
                 </Text>
               )}
               {messages.map((m) => {
@@ -174,6 +205,14 @@ export function ChatPanel({
                         ))}
                       </View>
                     )}
+                    {reactingTo === m.id && mine && !m.sticker && (
+                      <Pressable
+                        onPress={() => startEdit(m)}
+                        accessibilityLabel="Modifica"
+                        style={({ pressed }) => [styles.editBtn, pressed && styles.pressed]}>
+                        <Text style={styles.editBtnText}>Modifica</Text>
+                      </Pressable>
+                    )}
                     <Pressable
                       onLongPress={() => setReactingTo(m.id)}
                       onPress={() => setReactingTo(null)}
@@ -192,6 +231,7 @@ export function ChatPanel({
                         <View style={[styles.bubble, mine ? styles.mine : styles.theirs]}>
                           {!mine && <Text style={styles.author}>{m.name}</Text>}
                           <Text style={[styles.text, mine && styles.textMine]}>{m.text}</Text>
+                          {m.edited && <Text style={[styles.edited, mine && styles.editedMine]}>modificato</Text>}
                         </View>
                       )}
                     </Pressable>
@@ -215,6 +255,16 @@ export function ChatPanel({
                 </Pressable>
               ))}
             </ScrollView>
+            {editing && (
+              <View style={styles.editBar}>
+                <Text style={styles.editBarText} numberOfLines={1}>
+                  Modifica messaggio
+                </Text>
+                <Pressable onPress={cancelEdit} hitSlop={10}>
+                  <Text style={styles.editCancel}>Annulla</Text>
+                </Pressable>
+              </View>
+            )}
             <View style={styles.inputRow}>
               {stickersEnabled && (
                 <Pressable
@@ -232,11 +282,11 @@ export function ChatPanel({
                 style={styles.input}
                 maxLength={MAX_CHAT_LENGTH}
                 returnKeyType="send"
-                onSubmitEditing={() => send(draft)}
+                onSubmitEditing={submit}
                 submitBehavior="submit"
               />
               <Pressable
-                onPress={() => send(draft)}
+                onPress={submit}
                 disabled={!draft.trim()}
                 accessibilityLabel="Invia"
                 style={({ pressed }) => [styles.sendBtn, (!draft.trim() || pressed) && styles.pressed]}>
@@ -323,6 +373,33 @@ const styles = StyleSheet.create({
     paddingVertical: 1,
   },
   reactionsText: { fontSize: 13 },
+  editBtn: {
+    alignSelf: 'flex-end',
+    backgroundColor: Table.cardFace,
+    borderRadius: 16,
+    paddingHorizontal: 14,
+    paddingVertical: 6,
+    marginBottom: 4,
+    boxShadow: '0 4px 12px rgba(0, 0, 0, 0.35)',
+  },
+  editBtnText: { color: '#2B2100', fontSize: 15, fontWeight: 700 },
+  edited: { color: Table.feltTextMuted, fontSize: 11, fontStyle: 'italic', marginTop: 2, alignSelf: 'flex-end' },
+  editedMine: { color: '#2B210099' },
+  editBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+    marginHorizontal: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderLeftWidth: 3,
+    borderLeftColor: Table.accent,
+    backgroundColor: Table.felt,
+    borderRadius: 8,
+  },
+  editBarText: { color: Table.accent, fontSize: 14, fontWeight: 700, flexShrink: 1 },
+  editCancel: { color: Table.feltTextMuted, fontSize: 14, fontWeight: 700 },
   mine: { backgroundColor: Table.accent, borderBottomRightRadius: 4 },
   theirs: { backgroundColor: Table.felt, borderBottomLeftRadius: 4 },
   author: { color: Table.accent, fontSize: 12, fontWeight: 700, marginBottom: 2 },

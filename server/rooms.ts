@@ -13,7 +13,17 @@ import {
   playerView,
 } from '../supabase/functions/_shared/scopa/index.ts';
 
-import { type ChatMessage, type ClientMsg, type ErrorCode, type HistoryEntry, type RoomInfo, type ServerMsg, stickersAllowed } from './protocol.ts';
+import {
+  type ChatMessage,
+  type ClientMsg,
+  type ErrorCode,
+  type HistoryEntry,
+  type RoomInfo,
+  type SeriesResult,
+  type ServerMsg,
+  matchScore,
+  stickersAllowed,
+} from './protocol.ts';
 
 export interface Outgoing {
   to: string;
@@ -33,6 +43,8 @@ interface Room {
   chat: ChatMessage[];
   ready: Pair<boolean>;
   rematch: Pair<boolean>;
+  /** Serie finite nella sfida al meglio delle 3 in corso. */
+  results: SeriesResult[];
   lastActive: number;
 }
 
@@ -139,6 +151,14 @@ export class Lobby {
         message.reactions = reactions;
         return this.toSeats(room, { t: 'reaction', id: message.id, reactions });
       }
+      case 'edit': {
+        // Solo i propri messaggi di testo.
+        const message = room.chat.find((m) => m.id === msg.id);
+        if (!message || message.from !== seat || message.sticker) return [];
+        message.text = msg.text;
+        message.edited = true;
+        return this.toSeats(room, { t: 'edited', id: message.id, text: message.text });
+      }
       case 'typing': {
         const opp = room.seats[other(seat)];
         return opp ? [{ to: opp.id, msg: { t: 'typing', from: seat, on: msg.on } }] : [];
@@ -153,7 +173,12 @@ export class Lobby {
           if (e instanceof MoveError) return this.error(playerId, e.code);
           throw e;
         }
-        if (room.game.status === 'finished') this.recordFinished(room, room.game);
+        if (room.game.status === 'finished') {
+          this.recordFinished(room, room.game);
+          room.results.push({ wins: room.game.wins, winner: room.game.winner });
+          // Anche la stanza, perché il conto della sfida arrivi insieme alla fine della serie.
+          return this.broadcastState(room);
+        }
         return this.broadcastViews(room);
       }
       case 'continue': {
@@ -172,6 +197,8 @@ export class Lobby {
         if (room.rematch[0] && room.rematch[1]) {
           room.game = this.freshGame(room.series, other(room.game.dealer));
           room.rematch = [false, false];
+          // Sfida decisa: la rivincita ne apre una nuova da 0–0.
+          if (matchScore(room.results).winner !== null) room.results = [];
           room.ready = [false, false];
           return this.broadcastState(room);
         }
@@ -207,6 +234,7 @@ export class Lobby {
       chat: [],
       ready: [false, false],
       rematch: [false, false],
+      results: [],
       lastActive: this.now(),
     };
     this.rooms.set(code, room);
@@ -288,6 +316,7 @@ export class Lobby {
       connected: [this.online.has(room.seats[0].id), !!room.seats[1] && this.online.has(room.seats[1].id)],
       ready: room.ready,
       rematch: room.rematch,
+      results: room.results,
       ...(this.deps.stickerToken && stickersAllowed(room.seats.map((s) => s?.name))
         ? { stickerToken: this.deps.stickerToken() }
         : {}),

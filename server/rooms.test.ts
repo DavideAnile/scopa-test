@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { type PlayerView, chooseBotMove, rng } from '../supabase/functions/_shared/scopa/index.ts';
 
 import type { HistoryEntry, RoomInfo, ServerMsg } from './protocol.ts';
-import { parseClientMsg } from './protocol.ts';
+import { matchScore, parseClientMsg } from './protocol.ts';
 import { IDLE_ROOM_MS, Lobby, type Outgoing } from './rooms.ts';
 
 function setup() {
@@ -29,6 +29,24 @@ function startGame(lobby: Lobby) {
   const code = roomOf(lobby.handle('anna', { t: 'create', series: 10 }), 'anna').code;
   const out = lobby.handle('bruno', { t: 'join', code });
   return { code, out };
+}
+
+/** Gioca una serie intera (premendo "Continua" per entrambi) a partire dalle ultime viste in `out`. */
+function playSeries(lobby: Lobby, start: Outgoing[]) {
+  let out = start;
+  const views: Record<string, PlayerView> = { anna: viewOf(out, 'anna'), bruno: viewOf(out, 'bruno') };
+  while (views.anna.status !== 'finished') {
+    if (views.anna.status === 'roundOver') {
+      lobby.handle('anna', { t: 'continue' });
+      out = lobby.handle('bruno', { t: 'continue' });
+    } else {
+      const id = views.anna.turn === 0 ? 'anna' : 'bruno';
+      out = lobby.handle(id, { t: 'play', ...chooseBotMove(views[id]), moveNo: views[id].moveNo });
+    }
+    views.anna = viewOf(out, 'anna');
+    views.bruno = viewOf(out, 'bruno');
+  }
+  return { out, views };
 }
 
 describe('stanze', () => {
@@ -95,6 +113,9 @@ describe('stanze', () => {
     const out = lobby.handle('anna', { t: 'chat', sticker: 'sticker-03' });
     expect(pick(out, 'bruno', 'chat')[0].message).toMatchObject({ from: 0, sticker: 'sticker-03', text: '' });
     expect(pick(out, 'anna', 'chat')).toHaveLength(1);
+    // gli sticker non si modificano
+    const id = pick(out, 'anna', 'chat')[0].message.id;
+    expect(lobby.handle('anna', { t: 'edit', id, text: 'ciao' })).toEqual([]);
   });
 
   it('il lasciapassare degli sticker arriva solo nelle partite con Davide', () => {
@@ -166,20 +187,9 @@ describe('stanze', () => {
 
   it('serie intera, storico e rivincita con due voti', () => {
     const { lobby, finished } = setup();
-    let { out } = startGame(lobby);
-    const views: Record<string, PlayerView> = { anna: viewOf(out, 'anna'), bruno: viewOf(out, 'bruno') };
-
-    while (views.anna.status !== 'finished') {
-      if (views.anna.status === 'roundOver') {
-        lobby.handle('anna', { t: 'continue' });
-        out = lobby.handle('bruno', { t: 'continue' });
-      } else {
-        const id = views.anna.turn === 0 ? 'anna' : 'bruno';
-        out = lobby.handle(id, { t: 'play', ...chooseBotMove(views[id]), moveNo: views[id].moveNo });
-      }
-      views.anna = viewOf(out, 'anna');
-      views.bruno = viewOf(out, 'bruno');
-    }
+    const { out, views } = playSeries(lobby, startGame(lobby).out);
+    // il risultato della serie arriva nella stanza insieme alla fine della serie
+    expect(roomOf(out, 'bruno').results).toEqual([{ wins: views.anna.wins, winner: views.anna.winner }]);
     // pareggi esclusi e chiusura anticipata: al massimo 10 partite decise
     expect(views.anna.wins[0] + views.anna.wins[1]).toBeLessThanOrEqual(10);
     expect(finished).toHaveLength(1);
@@ -196,6 +206,37 @@ describe('stanze', () => {
     const both = lobby.handle('bruno', { t: 'rematch' });
     expect(viewOf(both, 'anna')).toMatchObject({ moveNo: 0, status: 'playing', wins: [0, 0], roundNo: 1 });
     expect(roomOf(both, 'anna').rematch).toEqual([false, false]);
+    // sfida non ancora decisa: il risultato resta
+    expect(roomOf(both, 'anna').results).toHaveLength(1);
+  });
+
+  it('sfida al meglio delle 3: dopo che qualcuno vince 2 serie, la rivincita riparte da 0–0', () => {
+    const { lobby } = setup();
+    let { out } = startGame(lobby);
+    let results = roomOf(out, 'anna').results;
+    expect(results).toEqual([]);
+    while (matchScore(results).winner === null) {
+      out = playSeries(lobby, out).out;
+      results = roomOf(out, 'anna').results;
+      lobby.handle('anna', { t: 'rematch' });
+      out = lobby.handle('bruno', { t: 'rematch' });
+    }
+    expect(Math.max(...matchScore(results).won)).toBe(2);
+    expect(roomOf(out, 'anna').results).toEqual([]);
+  });
+
+  it('modifica: solo i propri messaggi di testo, arriva a entrambi e resta nella chat', () => {
+    const { lobby } = setup();
+    startGame(lobby);
+    const id = pick(lobby.handle('anna', { t: 'chat', text: 'Ti amp' }), 'anna', 'chat')[0].message.id;
+    const out = lobby.handle('anna', { t: 'edit', id, text: 'Ti amo' });
+    expect(pick(out, 'bruno', 'edited')[0]).toEqual({ t: 'edited', id, text: 'Ti amo' });
+    expect(pick(out, 'anna', 'edited')).toHaveLength(1);
+    // quello dell'altro, uno sticker o un id inesistente: niente
+    expect(lobby.handle('bruno', { t: 'edit', id, text: 'Hackerato' })).toEqual([]);
+    expect(lobby.handle('anna', { t: 'edit', id: 9999, text: 'x' })).toEqual([]);
+    const back = lobby.connect('bruno', 'Bruno');
+    expect(pick(back, 'bruno', 'chatLog')[0].messages[0]).toMatchObject({ text: 'Ti amo', edited: true });
   });
 
   it('riconnessione: rimanda stanza, vista e chat', () => {
@@ -250,6 +291,14 @@ describe('password', () => {
 });
 
 describe('protocollo', () => {
+  it('sfida al meglio delle 3: i pareggi non contano, vince chi arriva a 2', () => {
+    const r = (winner: 0 | 1 | null) => ({ wins: [0, 0] as [number, number], winner });
+    expect(matchScore([])).toEqual({ won: [0, 0], winner: null });
+    expect(matchScore([r(0), r(null), r(1)])).toEqual({ won: [1, 1], winner: null });
+    expect(matchScore([r(1), r(null), r(1)])).toEqual({ won: [0, 2], winner: 1 });
+    expect(matchScore([r(0), r(1), r(null), r(0)])).toEqual({ won: [2, 1], winner: 0 });
+  });
+
   it('scarta messaggi non validi', () => {
     expect(parseClientMsg(null)).toBeNull();
     expect(parseClientMsg({ t: 'create', series: 11 })).toBeNull();
@@ -271,6 +320,9 @@ describe('protocollo', () => {
     expect(parseClientMsg({ t: 'chat', sticker: 'sticker-01', text: 'ciao' })).toBeNull();
     expect(parseClientMsg({ t: 'chat', sticker: 42 })).toBeNull();
     expect(parseClientMsg({ t: 'chat' })).toBeNull();
+    expect(parseClientMsg({ t: 'edit', id: 2, text: ' ciao ' })).toEqual({ t: 'edit', id: 2, text: 'ciao' });
+    expect(parseClientMsg({ t: 'edit', id: 2, text: '  ' })).toBeNull();
+    expect(parseClientMsg({ t: 'edit', id: 'x', text: 'ciao' })).toBeNull();
     expect(parseClientMsg({ t: 'join', code: ' abcd ' })).toEqual({ t: 'join', code: 'ABCD' });
     expect(parseClientMsg({ t: 'play', card: '7D', capture: ['3B', '4B'], moveNo: 3 })).toEqual({
       t: 'play',

@@ -18,11 +18,13 @@ type Props = {
   onExit: () => void;
   /** Riga informativa sopra i pulsanti (es. "In attesa di Marco…"). */
   note?: string;
+  /** A fine serie: com'è la sfida al meglio delle 3; decided = qualcuno l'ha vinta. */
+  match?: { line: string; decided: boolean };
 };
 
 const mark = (won: boolean) => (won ? '✓' : '');
 
-export function RoundSummary({ visible, view, names, onContinue, onRematch, onExit, note }: Props) {
+export function RoundSummary({ visible, view, names, onContinue, onRematch, onExit, note, match }: Props) {
   const result = view.rounds.at(-1);
   if (!result) return null;
   const { stats, winners, points } = result;
@@ -82,6 +84,7 @@ export function RoundSummary({ visible, view, names, onContinue, onRematch, onEx
           <Text style={styles.title}>{title}</Text>
           <Text style={styles.subtitle}>{subtitle}</Text>
           {closedEarly && <Text style={styles.closed}>{closedEarly}</Text>}
+          {match && <Text style={[styles.match, match.decided && styles.matchDecided]}>{match.line}</Text>}
 
           {love && (
             <Animated.View entering={ZoomIn.springify().damping(10)} style={styles.love}>
@@ -120,7 +123,7 @@ export function RoundSummary({ visible, view, names, onContinue, onRematch, onEx
           <View style={styles.buttons}>
             {finished ? (
               <>
-                {onRematch && <Button label="Rivincita" onPress={onRematch} primary />}
+                {onRematch && <Button label={match?.decided ? 'Nuova sfida' : 'Rivincita'} onPress={onRematch} primary />}
                 <Button label="Esci" onPress={onExit} />
               </>
             ) : (
@@ -164,6 +167,8 @@ const styles = StyleSheet.create({
   },
   title: { color: Table.accent, fontSize: 24, fontWeight: 800, textAlign: 'center' },
   subtitle: { color: Table.feltText, fontSize: 17, fontWeight: 700, textAlign: 'center', marginBottom: 8 },
+  match: { color: Table.feltText, fontSize: 15, fontWeight: 700, textAlign: 'center', marginBottom: 8 },
+  matchDecided: { color: Table.accent, fontSize: 18, fontWeight: 800 },
   closed: { color: Table.feltTextMuted, fontSize: 14, fontWeight: 600, textAlign: 'center', marginTop: -4, marginBottom: 8 },
   love: {
     backgroundColor: '#F7C6D9',

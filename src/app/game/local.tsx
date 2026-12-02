@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { RequireAuth } from '@/components/require-auth';
 import { GameTable } from '@/components/game-table';
 import { RoundSummary } from '@/components/round-summary';
+import { SeriesHistory } from '@/components/series-history';
 import { useTableScene } from '@/game/use-table-scene';
 import { useOnline } from '@/online/client';
 import { loadIdentity } from '@/online/identity';
@@ -88,6 +89,7 @@ function LocalGame() {
         names={names}
         onPlay={play}
         onExit={() => router.back()}
+        headerRight={<SeriesHistory view={shown} names={names} />}
       />
       <RoundSummary
         visible={!busy && shown.status !== 'playing'}

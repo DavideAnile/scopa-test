@@ -106,6 +106,8 @@ Gli **avatar** accanto ai nomi sono sticker scelti per nome (`avatarFor` in `ser
 - Una partita finita in **pareggio non conta**: compare "Partita finita in pareggio, non viene contata!" e la serie va avanti finché non ci sono 10 partite decise.
 - La serie si **chiude in anticipo** quando chi è indietro non può più nemmeno pareggiare (es. 6–0: anche vincendo le 4 rimaste si arriverebbe a 6–4).
 - In chat, quando l'avversario sta scrivendo compare "sta scrivendo…" accanto al suo nome e nella riga in basso.
-- Tenendo premuto un messaggio della chat si può reagire con ❤️ 😂 😮 😢 👍 🔥 (una reazione a testa; toccare di nuovo la stessa la toglie).
+- Tenendo premuto un messaggio della chat si può reagire con ❤️ 😂 😮 😢 👍 🔥 (una reazione a testa; toccare di nuovo la stessa la toglie). Sui propri messaggi di testo compare anche **Modifica**: il testo cambia per tutti e due, con la scritta "modificato".
 - A fine partita c'è il riepilogo: la successiva parte quando **entrambi** premono **Continua**. Vince la serie chi ha vinto più partite.
+- Online si gioca una **sfida al meglio delle 3 serie**: vince chi ne vince 2 (le serie in pareggio non contano). Dopo una sfida decisa, **Nuova sfida** riparte da 0–0.
+- Il tasto con l'orologio in alto apre la **cronologia**: il conto della sfida, le serie già finite e le partite della serie in corso con i punti. I pareggi si vedono, con "non conta". Contro il computer c'è solo la serie in corso.
 - Se una partita la vince il giocatore "Davide" compare uno di 3 messaggi d'amore; se la perde, uno di altri 5. Il messaggio è scelto a caso ma è uguale sui due schermi; con un pareggio o senza nessun "Davide" non compare niente (vedi `src/game/love.ts`).

@@ -8,6 +8,7 @@ import { ChatPanel } from '@/components/chat-panel';
 import { GameTable } from '@/components/game-table';
 import { MenuButton } from '@/components/menu-button';
 import { RoundSummary } from '@/components/round-summary';
+import { SeriesHistory } from '@/components/series-history';
 import { preloadStickers } from '@/constants/card-images';
 import { Spacing, Table } from '@/constants/theme';
 import { useTableScene } from '@/game/use-table-scene';
@@ -15,7 +16,7 @@ import { ERROR_TEXT, type OnlineState, inviteLink, online, useOnline } from '@/o
 import { useOpponentTyping } from '@/online/use-opponent-typing';
 import { useWaitingText } from '@/online/use-waiting-text';
 import { type Card, type Pair, type PlayerIndex, type PlayerView, other } from '@scopa';
-import { type RoomInfo, stickersAllowed } from '@server/protocol';
+import { type RoomInfo, matchScore, stickersAllowed } from '@server/protocol';
 
 const INVITE_TEXT = 'Giochiamo a scopa! 🃏 Apri il link con Safari, scegli il tuo nome e tocca Entra.';
 
@@ -174,6 +175,18 @@ function OnlineGame({ room, view, state }: { room: RoomInfo; view: PlayerView; s
   if (votes[me]) note = `In attesa di ${names[opp]}…`;
   else if (votes[opp]) note = shown.status === 'finished' ? `${names[opp]} vuole la rivincita!` : `${names[opp]} è pronto`;
 
+  // Sfida al meglio delle 3. Il risultato della serie appena finita arriva con la stanza, prima
+  // che le animazioni sul tavolo arrivino alla fine: fino ad allora non lo si mostra.
+  const results = view.status === 'finished' && shown.status !== 'finished' ? room.results.slice(0, -1) : room.results;
+  const score = matchScore(results);
+  let match: { line: string; decided: boolean } | undefined;
+  if (shown.status === 'finished') {
+    const tally = `${score.won[me]}–${score.won[opp]}`;
+    if (score.winner === null) match = { line: `Sfida al meglio delle 3: ${names[me]} ${tally} ${names[opp]}`, decided: false };
+    else if (score.winner === me) match = { line: `🏆 Hai vinto la sfida! (${tally})`, decided: true };
+    else match = { line: `🏆 ${names[score.winner]} vince la sfida! (${tally})`, decided: true };
+  }
+
   return (
     <>
       <GameTable
@@ -189,17 +202,21 @@ function OnlineGame({ room, view, state }: { room: RoomInfo; view: PlayerView; s
         bubbles={bubbles}
         typingName={opponentTyping ? (room.names[other(room.you)] ?? null) : null}
         headerRight={
-          <ChatPanel
-            messages={state.chat}
-            you={me}
-            onSend={(text) => online.send({ t: 'chat', text })}
-            onSendSticker={(sticker) => online.send({ t: 'chat', sticker })}
-            onReact={(id, emoji) => online.send({ t: 'react', id, emoji })}
-            opponentReactions={state.opponentReaction?.n ?? 0}
-            stickerToken={stickerToken}
-            onTyping={(on) => online.setTyping(on)}
-            typingName={opponentTyping ? names[opp] : null}
-          />
+          <>
+            <SeriesHistory view={shown} names={names} results={results} />
+            <ChatPanel
+              messages={state.chat}
+              you={me}
+              onSend={(text) => online.send({ t: 'chat', text })}
+              onSendSticker={(sticker) => online.send({ t: 'chat', sticker })}
+              onReact={(id, emoji) => online.send({ t: 'react', id, emoji })}
+              opponentReactions={state.opponentReaction?.n ?? 0}
+              stickerToken={stickerToken}
+              onTyping={(on) => online.setTyping(on)}
+              typingName={opponentTyping ? names[opp] : null}
+              onEdit={(id, text) => online.send({ t: 'edit', id, text })}
+            />
+          </>
         }
       />
       <RoundSummary
@@ -210,6 +227,7 @@ function OnlineGame({ room, view, state }: { room: RoomInfo; view: PlayerView; s
         onRematch={room.rematch[me] ? undefined : () => online.send({ t: 'rematch' })}
         onExit={leaveAndGoBack}
         note={note}
+        match={match}
       />
     </>
   );

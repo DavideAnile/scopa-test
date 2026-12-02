@@ -38,6 +38,8 @@ export type ClientMsg =
   | { t: 'chat'; sticker: string; text?: undefined }
   /** Reazione a un messaggio della chat; null la toglie. */
   | { t: 'react'; id: number; emoji: string | null }
+  /** Nuovo testo per un proprio messaggio di testo. */
+  | { t: 'edit'; id: number; text: string }
   /** Sto scrivendo in chat (on) / ho smesso (off). Non viene salvato. */
   | { t: 'typing'; on: boolean }
   | { t: 'continue' }
@@ -54,7 +56,27 @@ export interface ChatMessage {
   sticker?: string;
   /** Reazione di ciascun giocatore (indicizzata per giocatore). */
   reactions?: Pair<string | null>;
+  /** Il mittente ha cambiato il testo dopo averlo mandato. */
+  edited?: boolean;
   at: number;
+}
+
+/** Com'è finita una serie (indici dei giocatori come nella stanza). */
+export interface SeriesResult {
+  wins: Pair<number>;
+  /** null = serie in pareggio (non conta per la sfida). */
+  winner: PlayerIndex | null;
+}
+
+/** Serie da vincere per aggiudicarsi la sfida al meglio delle 3. */
+export const MATCH_WINS = 2;
+
+/** Serie vinte da ciascuno nella sfida (i pareggi non contano) e chi l'ha vinta, se è decisa. */
+export function matchScore(results: readonly SeriesResult[]): { won: Pair<number>; winner: PlayerIndex | null } {
+  const won: Pair<number> = [0, 0];
+  for (const r of results) if (r.winner !== null) won[r.winner]++;
+  const winner = won[0] >= MATCH_WINS ? 0 : won[1] >= MATCH_WINS ? 1 : null;
+  return { won, winner };
 }
 
 export interface RoomInfo {
@@ -67,6 +89,8 @@ export interface RoomInfo {
   ready: Pair<boolean>;
   /** Chi ha chiesto la rivincita a serie finita. */
   rematch: Pair<boolean>;
+  /** Serie già finite nella sfida al meglio delle 3 in corso. */
+  results: SeriesResult[];
   /** Lasciapassare per scaricare gli sticker: solo nelle partite con Davide. */
   stickerToken?: string;
 }
@@ -105,12 +129,19 @@ export type ServerMsg =
   | { t: 'chat'; message: ChatMessage }
   | { t: 'typing'; from: PlayerIndex; on: boolean }
   | { t: 'reaction'; id: number; reactions: Pair<string | null> }
+  | { t: 'edited'; id: number; text: string }
   | { t: 'history'; games: HistoryEntry[] }
   /** La stanza non esiste più (sei uscito tu o è uscito l'avversario). */
   | { t: 'closed'; byOpponent: boolean }
   | { t: 'error'; code: ErrorCode };
 
 const isString = (v: unknown, max: number): v is string => typeof v === 'string' && v.length > 0 && v.length <= max;
+
+/** Testo di un messaggio della chat senza spazi ai lati; null se vuoto o troppo lungo. */
+function chatText(v: unknown): string | null {
+  const text = typeof v === 'string' ? v.trim() : '';
+  return text.length > 0 && text.length <= MAX_CHAT_LENGTH ? text : null;
+}
 
 /** Valida un messaggio arrivato dalla rete; null se non è valido. */
 export function parseClientMsg(raw: unknown): ClientMsg | null {
@@ -137,8 +168,12 @@ export function parseClientMsg(raw: unknown): ClientMsg | null {
           ? { t: 'chat', sticker: m.sticker }
           : null;
       }
-      const text = typeof m.text === 'string' ? m.text.trim() : '';
-      return text.length > 0 && text.length <= MAX_CHAT_LENGTH ? { t: 'chat', text } : null;
+      const text = chatText(m.text);
+      return text ? { t: 'chat', text } : null;
+    }
+    case 'edit': {
+      const text = chatText(m.text);
+      return Number.isInteger(m.id) && text ? { t: 'edit', id: m.id as number, text } : null;
     }
     case 'typing':
       return typeof m.on === 'boolean' ? { t: 'typing', on: m.on } : null;

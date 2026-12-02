@@ -177,6 +177,8 @@ class OnlineClient {
       }
       case 'typing':
         return this.set({ opponentTypingAt: msg.on ? Date.now() : null });
+      case 'edited':
+        return this.set({ chat: this.state.chat.map((m) => (m.id === msg.id ? { ...m, text: msg.text, edited: true } : m)) });
       case 'reaction': {
         const you = this.state.room?.you;
         const old = this.state.chat.find((m) => m.id === msg.id);
