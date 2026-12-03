@@ -4,7 +4,7 @@ import { type PlayerView, chooseBotMove, rng } from '../supabase/functions/_shar
 
 import type { HistoryEntry, RoomInfo, ServerMsg } from './protocol.ts';
 import { matchScore, parseClientMsg } from './protocol.ts';
-import { IDLE_ROOM_MS, Lobby, type Outgoing } from './rooms.ts';
+import { IDLE_ROOM_MS, LOVE_INTERVAL_MS, Lobby, type Outgoing } from './rooms.ts';
 
 function setup() {
   let now = 1_000;
@@ -116,6 +116,30 @@ describe('stanze', () => {
     // gli sticker non si modificano
     const id = pick(out, 'anna', 'chat')[0].message.id;
     expect(lobby.handle('anna', { t: 'edit', id, text: 'ciao' })).toEqual([]);
+  });
+
+  it('cuore: arriva a entrambi, solo con Davide, al massimo uno ogni 3 secondi', () => {
+    const { lobby, tick } = setup();
+    lobby.connect('anna', 'Davide');
+    const code = roomOf(lobby.handle('anna', { t: 'create', series: 10 }), 'anna').code;
+    // da solo nella stanza: nessuno a cui mandarlo
+    expect(lobby.handle('anna', { t: 'love' })).toEqual([]);
+    lobby.handle('bruno', { t: 'join', code });
+    const out = lobby.handle('bruno', { t: 'love' });
+    expect(pick(out, 'anna', 'love')[0]).toMatchObject({ t: 'love', from: 1 });
+    expect(pick(out, 'bruno', 'love')).toHaveLength(1);
+    // raffica: ignorato; dopo 3 secondi passa, e l'altro può mandarlo subito
+    expect(lobby.handle('bruno', { t: 'love' })).toEqual([]);
+    expect(pick(lobby.handle('anna', { t: 'love' }), 'bruno', 'love')[0].from).toBe(0);
+    tick(LOVE_INTERVAL_MS);
+    const again = pick(lobby.handle('bruno', { t: 'love' }), 'anna', 'love')[0];
+    expect(again.id).toBeGreaterThan(pick(out, 'anna', 'love')[0].id);
+  });
+
+  it('cuore rifiutato nelle partite senza nessun Davide', () => {
+    const { lobby } = setup();
+    startGame(lobby);
+    expect(pick(lobby.handle('anna', { t: 'love' }), 'anna', 'error')[0].code).toBe('bad_message');
   });
 
   it('il lasciapassare degli sticker arriva solo nelle partite con Davide', () => {
@@ -312,6 +336,7 @@ describe('protocollo', () => {
     expect(parseClientMsg({ t: 'hello', playerId: 'p1', name: '' })).toEqual({ t: 'hello', playerId: 'p1', name: '' });
     expect(parseClientMsg({ t: 'hello', playerId: 'p1', name: 'Davide', password: 'x' })).toEqual({ t: 'hello', playerId: 'p1', name: 'Davide', password: 'x' });
     expect(parseClientMsg({ t: 'continue' })).toEqual({ t: 'continue' });
+    expect(parseClientMsg({ t: 'love' })).toEqual({ t: 'love' });
     expect(parseClientMsg({ t: 'play', card: '11D', capture: [], moveNo: 0 })).toBeNull();
     expect(parseClientMsg({ t: 'chat', text: '   ' })).toBeNull();
     expect(parseClientMsg({ t: 'chat', text: 'x'.repeat(501) })).toBeNull();

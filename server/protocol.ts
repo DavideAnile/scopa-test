@@ -40,6 +40,8 @@ export type ClientMsg =
   | { t: 'react'; id: number; emoji: string | null }
   /** Nuovo testo per un proprio messaggio di testo. */
   | { t: 'edit'; id: number; text: string }
+  /** Manda un cuore all'avversario (solo nelle partite con Davide). */
+  | { t: 'love' }
   /** Sto scrivendo in chat (on) / ho smesso (off). Non viene salvato. */
   | { t: 'typing'; on: boolean }
   | { t: 'continue' }
@@ -130,6 +132,8 @@ export type ServerMsg =
   | { t: 'typing'; from: PlayerIndex; on: boolean }
   | { t: 'reaction'; id: number; reactions: Pair<string | null> }
   | { t: 'edited'; id: number; text: string }
+  /** Un cuore che vola dall'avatar di `from` a quello dell'altro. Non viene salvato. */
+  | { t: 'love'; id: number; from: PlayerIndex }
   | { t: 'history'; games: HistoryEntry[] }
   /** La stanza non esiste più (sei uscito tu o è uscito l'avversario). */
   | { t: 'closed'; byOpponent: boolean }
@@ -182,6 +186,7 @@ export function parseClientMsg(raw: unknown): ClientMsg | null {
         ? { t: 'react', id: m.id as number, emoji: m.emoji as string | null }
         : null;
     case 'continue':
+    case 'love':
     case 'rematch':
     case 'leave':
     case 'history':

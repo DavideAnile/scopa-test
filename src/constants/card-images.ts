@@ -53,6 +53,9 @@ export const CARD_IMAGES: Record<Card, ImageAsset> = {
   '10B': require('@/assets/cards/10B.jpg'),
 };
 
+/** Il cuore 3D che vola tra gli avatar: WebP animato, un giro ogni 1,2 s (scripts/render-heart.py). */
+export const HEART_3D: ImageAsset = require('@/assets/love/heart-3d.webp');
+
 /** Rapporto altezza/larghezza delle immagini delle carte. */
 export const CARD_ASPECT = 496 / 300;
 
@@ -61,11 +64,11 @@ const preloaded: HTMLImageElement[] = [];
 const requested = new Set<ImageAsset>();
 
 /**
- * Scarica subito tutte le 40 carte. Sul web (e su Expo Go via tunnel) le immagini arrivano dal Mac:
+ * Scarica subito tutte le 40 carte (e il cuore 3D). Sul web (e su Expo Go via tunnel) le immagini arrivano dal Mac:
  * senza precaricarle, una carta che compare per la prima volta resta bianca finché non arriva.
  */
 export function preloadCardImages() {
-  preloadModules(Object.values(CARD_IMAGES));
+  preloadModules([...Object.values(CARD_IMAGES), HEART_3D]);
 }
 
 /** Sticker della chat: si scaricano solo quando sono disponibili (login o partita con Davide). */

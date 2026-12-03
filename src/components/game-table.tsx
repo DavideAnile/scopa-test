@@ -3,7 +3,7 @@ import { type ReactNode, useEffect, useState } from 'react';
 import { ImageBackground, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { Board, type Bubble } from '@/components/board';
+import { Board, type Bubble, type Heart } from '@/components/board';
 import { CaptureChooser } from '@/components/capture-chooser';
 import { Table } from '@/constants/theme';
 import type { Scene } from '@/game/scene';
@@ -32,6 +32,8 @@ type Props = {
   typingName?: string | null;
   /** Lasciapassare per sticker e avatar. */
   stickerToken?: string | null;
+  /** Cuori in volo tra gli avatar. */
+  hearts?: readonly Heart[];
 };
 
 export function GameTable({
@@ -47,6 +49,7 @@ export function GameTable({
   bubbles,
   typingName,
   stickerToken,
+  hearts,
 }: Props) {
   const me = view.you;
   const opp = other(me);
@@ -130,6 +133,7 @@ export function GameTable({
           highlighted={chosen}
           bubbles={bubbles}
           stickerToken={stickerToken}
+          hearts={hearts}
         />
 
         <View style={styles.hintRow}>

@@ -47,3 +47,6 @@ server/data/
 
 # versione web generata da npm run party
 dist-web/
+
+# Python
+__pycache__/

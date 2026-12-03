@@ -3,9 +3,10 @@ import { type ReactNode, useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, Platform, Share, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { type Bubble } from '@/components/board';
+import { type Bubble, type Heart } from '@/components/board';
 import { ChatPanel } from '@/components/chat-panel';
 import { GameTable } from '@/components/game-table';
+import { LoveButton } from '@/components/love-button';
 import { MenuButton } from '@/components/menu-button';
 import { RoundSummary } from '@/components/round-summary';
 import { SeriesHistory } from '@/components/series-history';
@@ -138,6 +139,9 @@ function OnlineGame({ room, view, state }: { room: RoomInfo; view: PlayerView; s
     return null;
   };
   const opponentTyping = useOpponentTyping(state.opponentTypingAt);
+  // Cuori: come le nuvolette, solo quelli arrivati da quando il tavolo è aperto.
+  const [firstLoveId] = useState(() => state.loves.at(-1)?.id ?? 0);
+  const hearts: Heart[] = state.loves.filter((l) => l.id > firstLoveId);
 
   // Sticker (foto personali) solo se uno dei due si chiama Davide: solo allora si scaricano.
   // Il lasciapassare arriva dal login o dalla stanza (solo nelle partite con Davide).
@@ -201,9 +205,12 @@ function OnlineGame({ room, view, state }: { room: RoomInfo; view: PlayerView; s
         notice={notice}
         bubbles={bubbles}
         typingName={opponentTyping ? (room.names[other(room.you)] ?? null) : null}
+        hearts={hearts}
         headerRight={
           <>
             <SeriesHistory view={shown} names={names} results={results} />
+            {/* Il cuore, come sticker e messaggi d'amore, solo nelle partite con Davide. */}
+            {stickersAllowed(room.names) && <LoveButton onSend={() => online.send({ t: 'love' })} />}
             <ChatPanel
               messages={state.chat}
               you={me}

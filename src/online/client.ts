@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react';
 
-import type { PlayerView } from '@scopa';
+import type { PlayerIndex, PlayerView } from '@scopa';
 import type { ChatMessage, ClientMsg, ErrorCode, HistoryEntry, RoomInfo, ServerMsg } from '@server/protocol';
 
 import { clearPassword } from './auth';
@@ -33,6 +33,8 @@ export interface OnlineState {
   stickerToken: string | null;
   /** Ultima reazione messa dall'avversario a un mio messaggio (`n` cresce a ogni nuova reazione). */
   opponentReaction: { id: number; emoji: string; n: number } | null;
+  /** Ultimi cuori mandati (da me o dall'avversario), dal più vecchio. */
+  loves: { id: number; from: PlayerIndex }[];
 }
 
 const INITIAL: OnlineState = {
@@ -48,6 +50,7 @@ const INITIAL: OnlineState = {
   auth: 'loading',
   stickerToken: null,
   opponentReaction: null,
+  loves: [],
 };
 
 /** Connessione al server con riconnessione automatica. Store esterno per useSyncExternalStore. */
@@ -177,6 +180,8 @@ class OnlineClient {
       }
       case 'typing':
         return this.set({ opponentTypingAt: msg.on ? Date.now() : null });
+      case 'love':
+        return this.set({ loves: [...this.state.loves, { id: msg.id, from: msg.from }].slice(-5) });
       case 'edited':
         return this.set({ chat: this.state.chat.map((m) => (m.id === msg.id ? { ...m, text: msg.text, edited: true } : m)) });
       case 'reaction': {

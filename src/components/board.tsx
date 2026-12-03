@@ -16,7 +16,7 @@ import Animated, {
 } from 'react-native-reanimated';
 
 import { CardBack, CardFace, cardBox } from '@/components/playing-card';
-import { Sparkles, SweepingBroom } from '@/components/table-effects';
+import { FlyingHeart, Sparkles, SweepingBroom } from '@/components/table-effects';
 import { CARD_ASPECT } from '@/constants/card-images';
 import { stickerUri } from '@/online/stickers';
 import { Table } from '@/constants/theme';
@@ -40,6 +40,12 @@ export interface Bubble {
   typing?: boolean;
   /** Sticker al posto del testo. */
   sticker?: string;
+}
+
+/** Un cuore mandato da `from` all'altro giocatore. */
+export interface Heart {
+  id: number;
+  from: PlayerIndex;
 }
 
 interface Place {
@@ -110,6 +116,19 @@ function pilePlace(L: Layout, mine: boolean): Place {
   return { x: L.pileX, y: mine ? L.handY : L.oppY, rot: 0, scale: PILE_SCALE };
 }
 
+// Etichetta del mazzetto (vedi Pile): avatar da 30, poi il conteggio delle carte sotto.
+const AVATAR = 30;
+const LABEL_H = AVATAR + 1 + 15;
+
+/** Centro dell'avatar accanto al nome: sopra il proprio mazzetto, sotto quello dell'avversario. */
+function avatarPlace(L: Layout, mine: boolean): { x: number; y: number } {
+  const p = pilePlace(L, mine);
+  const w = L.cardW * PILE_SCALE;
+  const h = w * CARD_ASPECT;
+  const x = p.x - w / 2 - 8 + AVATAR / 2;
+  return mine ? { x, y: p.y - h / 2 - 6 - LABEL_H + AVATAR / 2 } : { x, y: p.y + h / 2 + 6 + AVATAR / 2 };
+}
+
 function scopaPlace(L: Layout, mine: boolean, k: number): Place {
   const p = pilePlace(L, mine);
   return { ...p, y: p.y + (mine ? -1 : 1) * (6 + k * 7), rot: 90 };
@@ -166,9 +185,11 @@ type Props = {
   bubbles?: Pair<Bubble | null>;
   /** Lasciapassare per sticker e avatar; senza, non si mostrano. */
   stickerToken?: string | null;
+  /** Cuori in volo da un avatar all'altro. */
+  hearts?: readonly Heart[];
 };
 
-export function Board({ scene, onPressCard, highlighted, names, bubbles, stickerToken }: Props) {
+export function Board({ scene, onPressCard, highlighted, names, bubbles, stickerToken, hearts }: Props) {
   const stickerSrc = (id: string | null | undefined) => {
     const uri = id && stickerToken ? stickerUri(id, stickerToken) : null;
     return uri ? { uri } : null;
@@ -240,6 +261,16 @@ export function Board({ scene, onPressCard, highlighted, names, bubbles, sticker
               {scene.banner.kind !== 'settebello' && <Text style={styles.banner}>SCOPA!</Text>}
             </Animated.View>
           )}
+          {hearts?.map((h) => (
+            <FlyingHeart
+              key={`love-${h.id}`}
+              from={avatarPlace(layout, h.from === me)}
+              to={avatarPlace(layout, h.from !== me)}
+              width={layout.w}
+              textBelow={h.from === me}
+              haptic={h.from !== me}
+            />
+          ))}
         </>
       )}
     </View>
@@ -507,7 +538,7 @@ const styles = StyleSheet.create({
   pileLabel: { position: 'absolute', left: -8, width: 130, gap: 1 },
   pileName: { color: Table.feltText, fontSize: 12, fontWeight: 700, flexShrink: 1 },
   nameRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
-  avatar: { width: 30, height: 30, borderRadius: 15, borderWidth: 1.5, borderColor: Table.cardFace, backgroundColor: Table.feltDark },
+  avatar: { width: AVATAR, height: AVATAR, borderRadius: AVATAR / 2, borderWidth: 1.5, borderColor: Table.cardFace, backgroundColor: Table.feltDark },
   pileCount: { color: Table.accent, fontSize: 12, fontWeight: 800 },
   bubbleLayer: { zIndex: 950 },
   bubbleRow: { position: 'absolute', left: -8, flexDirection: 'row', alignItems: 'flex-start', gap: 10 },

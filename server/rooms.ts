@@ -45,6 +45,8 @@ interface Room {
   rematch: Pair<boolean>;
   /** Serie finite nella sfida al meglio delle 3 in corso. */
   results: SeriesResult[];
+  /** Quando ciascuno ha mandato l'ultimo cuore. */
+  lastLove: Pair<number>;
   lastActive: number;
 }
 
@@ -63,6 +65,8 @@ export interface LobbyDeps {
 // Niente lettere che si confondono a voce o a occhio (I/L/O).
 const CODE_LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ';
 const MAX_CHAT = 200;
+/** Un cuore ogni 3 secondi al massimo, per giocatore. */
+export const LOVE_INTERVAL_MS = 3000;
 export const IDLE_ROOM_MS = 30 * 60 * 1000;
 
 export class Lobby {
@@ -74,6 +78,7 @@ export class Lobby {
   private random: () => number;
   private now: () => number;
   private chatId = 0;
+  private loveId = 0;
   private deps: LobbyDeps;
 
   // Niente "private deps" nel costruttore: Node esegue il TypeScript senza compilarlo e non lo supporta.
@@ -159,6 +164,13 @@ export class Lobby {
         message.edited = true;
         return this.toSeats(room, { t: 'edited', id: message.id, text: message.text });
       }
+      case 'love': {
+        if (!stickersAllowed(room.seats.map((s) => s?.name))) return this.error(playerId, 'bad_message');
+        // Serve qualcuno a cui mandarlo, e niente raffiche.
+        if (!room.seats[1] || this.now() - room.lastLove[seat] < LOVE_INTERVAL_MS) return [];
+        room.lastLove[seat] = this.now();
+        return this.toSeats(room, { t: 'love', id: ++this.loveId, from: seat });
+      }
       case 'typing': {
         const opp = room.seats[other(seat)];
         return opp ? [{ to: opp.id, msg: { t: 'typing', from: seat, on: msg.on } }] : [];
@@ -235,6 +247,7 @@ export class Lobby {
       ready: [false, false],
       rematch: [false, false],
       results: [],
+      lastLove: [-Infinity, -Infinity],
       lastActive: this.now(),
     };
     this.rooms.set(code, room);
