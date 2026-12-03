@@ -44,6 +44,23 @@ export interface Scene {
   piles: Pair<PileInfo>;
   deckCount: number;
   banner: Banner | null;
+  /** Slitta di Babbo Natale che si porta via le carte della scopa (tema di Natale). */
+  sleigh: Sleigh | null;
+}
+
+export interface Sleigh {
+  key: string;
+  /** La carta giocata e quelle prese, che finiscono nella slitta. */
+  cards: Card[];
+  /** Dove sono riunite sul tavolo. */
+  at: Spot;
+  /** Entra da sinistra (ed esce a destra) o al contrario. */
+  fromLeft: boolean;
+}
+
+export interface MoveOptions {
+  /** Con la scopa passa la slitta di Babbo Natale invece della scopa che spazza. */
+  sleigh?: boolean;
 }
 
 /** Scritta grande sul tavolo dopo una presa speciale. */
@@ -68,6 +85,12 @@ export const TIMING = {
   pause: 160,
   scopaPause: 650,
   shuffle: 200,
+  /** La slitta arriva e si ferma sopra le carte… */
+  sleighIn: 1500,
+  /** …le carte ci saltano dentro… */
+  sleighPick: 300,
+  /** …e riparte uscendo dall'altra parte. */
+  sleighOut: 1800,
 } as const;
 
 const handSprites = (hand: readonly Card[]): Sprite[] =>
@@ -111,6 +134,7 @@ export function restScene(view: PlayerView): Scene {
     piles: pilesOf(view),
     deckCount: view.deckCount,
     banner: null,
+    sleigh: null,
   };
 }
 
@@ -199,7 +223,7 @@ function dealHandsStep(base: Scene, view: PlayerView): Step {
 }
 
 /** I passi per animare la mossa che porta da `prev` a `next` (next.moveNo === prev.moveNo + 1). */
-export function moveSteps(prev: PlayerView, next: PlayerView): Step[] {
+export function moveSteps(prev: PlayerView, next: PlayerView, options: MoveOptions = {}): Step[] {
   const move = next.lastMove;
   if (!move) return [{ scene: restScene(next), hold: 0, view: next }];
 
@@ -221,13 +245,14 @@ export function moveSteps(prev: PlayerView, next: PlayerView): Step[] {
       ? { kind: 'hand', index: prev.hand.indexOf(card), count: prev.hand.length }
       : { kind: 'opp', index: prev.handCounts[opp] - 1, count: prev.handCounts[opp] };
   const hands = [...oppSprites(oppCountAfter), ...handSprites(handAfter)];
-  const scene = (sprites: Sprite[], banner: Scene['banner'] = null): Scene => ({
+  const scene = (sprites: Sprite[], banner: Scene['banner'] = null, sleigh: Sleigh | null = null): Scene => ({
     you: me,
     dealer: prev.dealer,
     sprites,
     piles: [{ ...piles[0], scope: [...piles[0].scope] }, { ...piles[1], scope: [...piles[1].scope] }],
     deckCount: prev.deckCount,
     banner,
+    sleigh,
   });
   const played = (spot: Spot, faceUp = true, extra: Partial<Sprite> = {}): Sprite => ({
     id: card,
@@ -279,29 +304,50 @@ export function moveSteps(prev: PlayerView, next: PlayerView): Step[] {
     const kind: Banner['kind'] | null =
       move.scopa && settebello ? 'both' : move.scopa ? 'scopa' : settebello ? 'settebello' : null;
     const banner: Banner | null = kind ? { key: `${kind}-${next.moveNo}`, kind } : null;
-    steps.push({
-      scene: scene([...others, ...takenSprites(true), played(onTop), ...hands], banner),
-      hold: TIMING.gather + (banner ? TIMING.scopaPause : TIMING.pause),
-    });
-
-    // 3. La presa va nel mazzetto (coperta; con la scopa la carta giocata resta scoperta, di traverso).
+    const gathered = [...others, ...takenSprites(true), played(onTop), ...hands];
     tableAfter = prev.table.filter((c) => !captured.includes(c));
-    const toPile = captured.map((c, k) => ({
-      id: c,
-      card: c,
-      spot: { kind: 'pile', owner: player } as Spot,
-      faceUp: false,
-      z: 500 + k,
-      delay: k * 40,
-      duration: TIMING.toPile,
-    }));
     const playedSpot: Spot = move.scopa ? { kind: 'pile', owner: player, scopa: piles[player].scope.length } : { kind: 'pile', owner: player };
-    steps.push({
-      scene: scene([...tableSprites(tableAfter), ...toPile, played(playedSpot, move.scopa, { duration: TIMING.toPile }), ...hands], banner),
-      hold: TIMING.toPile + captured.length * 40 + TIMING.pause,
-    });
-    piles[player].count += captured.length + 1;
-    if (move.scopa) piles[player].scope.push(card);
+
+    if (move.scopa && options.sleigh) {
+      // Tema di Natale: la slitta arriva, si prende le carte e se ne va; poi le carte sono nel mazzetto.
+      const sleigh: Sleigh = {
+        key: `sleigh-${next.moveNo}`,
+        cards: [card, ...captured],
+        at: { kind: 'stack', index: anchor, count: n, offset: 0 },
+        fromLeft: next.moveNo % 2 === 0,
+      };
+      steps.push({ scene: scene(gathered, banner), hold: TIMING.gather + TIMING.pause });
+      steps.push({ scene: scene(gathered, banner, sleigh), hold: TIMING.sleighIn });
+      // Da qui le carte le disegna la slitta.
+      steps.push({ scene: scene([...tableSprites(tableAfter), ...hands], banner, sleigh), hold: TIMING.sleighPick + TIMING.sleighOut });
+      // Compaiono direttamente nel mazzetto (senza volare dal tavolo).
+      const inPile = captured.map((c, k) => ({ id: c, card: c, spot: { kind: 'pile', owner: player } as Spot, faceUp: false, z: 500 + k }));
+      steps.push({
+        scene: scene([...tableSprites(tableAfter), ...inPile, played(playedSpot, true, { from: undefined }), ...hands], banner),
+        hold: TIMING.pause,
+      });
+      piles[player].count += captured.length + 1;
+      piles[player].scope.push(card);
+    } else {
+      steps.push({ scene: scene(gathered, banner), hold: TIMING.gather + (banner ? TIMING.scopaPause : TIMING.pause) });
+
+      // 3. La presa va nel mazzetto (coperta; con la scopa la carta giocata resta scoperta, di traverso).
+      const toPile = captured.map((c, k) => ({
+        id: c,
+        card: c,
+        spot: { kind: 'pile', owner: player } as Spot,
+        faceUp: false,
+        z: 500 + k,
+        delay: k * 40,
+        duration: TIMING.toPile,
+      }));
+      steps.push({
+        scene: scene([...tableSprites(tableAfter), ...toPile, played(playedSpot, move.scopa, { duration: TIMING.toPile }), ...hands], banner),
+        hold: TIMING.toPile + captured.length * 40 + TIMING.pause,
+      });
+      piles[player].count += captured.length + 1;
+      if (move.scopa) piles[player].scope.push(card);
+    }
   }
 
   let current = scene([...tableSprites(tableAfter), ...hands]);

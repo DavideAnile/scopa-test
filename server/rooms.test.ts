@@ -136,6 +136,13 @@ describe('stanze', () => {
     expect(again.id).toBeGreaterThan(pick(out, 'anna', 'love')[0].id);
   });
 
+  it('tema del tavolo: scelto alla creazione, lo vedono entrambi; senza tema è quello classico', () => {
+    const { lobby } = setup();
+    const code = roomOf(lobby.handle('anna', { t: 'create', series: 10, theme: 'christmas' }), 'anna').code;
+    expect(roomOf(lobby.handle('bruno', { t: 'join', code }), 'bruno').theme).toBe('christmas');
+    expect(roomOf(lobby.handle('anna', { t: 'create', series: 10 }), 'anna').theme).toBe('classic');
+  });
+
   it('cuore rifiutato nelle partite senza nessun Davide', () => {
     const { lobby } = setup();
     startGame(lobby);
@@ -327,6 +334,8 @@ describe('protocollo', () => {
     expect(parseClientMsg(null)).toBeNull();
     expect(parseClientMsg({ t: 'create', series: 11 })).toBeNull();
     expect(parseClientMsg({ t: 'create', series: 15 })).toBeNull();
+    expect(parseClientMsg({ t: 'create', series: 10, theme: 'christmas' })).toEqual({ t: 'create', series: 10, theme: 'christmas' });
+    expect(parseClientMsg({ t: 'create', series: 10, theme: 'halloween' })).toBeNull();
     expect(parseClientMsg({ t: 'typing', on: true })).toEqual({ t: 'typing', on: true });
     expect(parseClientMsg({ t: 'typing', on: 'si' })).toBeNull();
     expect(parseClientMsg({ t: 'react', id: 3, emoji: '❤️' })).toEqual({ t: 'react', id: 3, emoji: '❤️' });

@@ -5,12 +5,11 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Board, type Bubble, type Heart } from '@/components/board';
 import { CaptureChooser } from '@/components/capture-chooser';
+import { TABLE_LOOKS } from '@/constants/table-themes';
 import { Table } from '@/constants/theme';
 import type { Scene } from '@/game/scene';
 import { type Card, type Pair, type PlayerView, decidedRounds, legalCaptures, matchCapture, other } from '@scopa';
-
-/** Panno verde con grana fine (si ripete come una piastrella). */
-const FELT = require('@/assets/table/felt.png');
+import type { TableTheme } from '@server/protocol';
 
 type Props = {
   /** Stato reale e aggiornato (per decidere le mosse). */
@@ -34,6 +33,8 @@ type Props = {
   stickerToken?: string | null;
   /** Cuori in volo tra gli avatar. */
   hearts?: readonly Heart[];
+  /** Tema del tavolo (scelto da chi ha creato la partita online). */
+  theme?: TableTheme;
 };
 
 export function GameTable({
@@ -50,7 +51,9 @@ export function GameTable({
   typingName,
   stickerToken,
   hearts,
+  theme = 'classic',
 }: Props) {
+  const look = TABLE_LOOKS[theme];
   const me = view.you;
   const opp = other(me);
   const myTurn = view.status === 'playing' && view.turn === me && !busy;
@@ -105,7 +108,7 @@ export function GameTable({
   if (typing) hint = `${typingName} sta scrivendo…`;
 
   return (
-    <ImageBackground source={FELT} resizeMode="repeat" style={styles.felt}>
+    <ImageBackground source={look.texture} resizeMode="repeat" style={[styles.felt, { backgroundColor: look.felt }]}>
       <SafeAreaView style={styles.safe}>
         <View style={styles.topBar}>
           <Pressable onPress={onExit} hitSlop={12}>
@@ -113,7 +116,7 @@ export function GameTable({
           </Pressable>
           <Text style={styles.score} numberOfLines={1}>
             {shown.wins[me]} – {shown.wins[opp]}
-            <Text style={styles.muted}>
+            <Text style={[styles.muted, { color: look.textMuted }]}>
               {'  '}partita {Math.min(decidedRounds(shown) + 1, shown.series)}/{shown.series}
             </Text>
           </Text>
@@ -134,10 +137,11 @@ export function GameTable({
           bubbles={bubbles}
           stickerToken={stickerToken}
           hearts={hearts}
+          theme={theme}
         />
 
         <View style={styles.hintRow}>
-          <Text style={[styles.hint, (myTurn || typing) && styles.hintActive]}>{hint}</Text>
+          <Text style={[styles.hint, { color: look.textMuted }, (myTurn || typing) && styles.hintActive]}>{hint}</Text>
         </View>
       </SafeAreaView>
       <CaptureChooser

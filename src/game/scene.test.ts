@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { type Card, type GameState, applyMove, chooseBotMove, newGame, nextRound, playerView } from '@scopa';
 
-import { type Scene, dealRoundSteps, moveSteps, restScene } from './scene';
+import { type Scene, TIMING, dealRoundSteps, moveSteps, restScene } from './scene';
 
 function checkScene(scene: Scene) {
   const ids = scene.sprites.map((s) => s.id);
@@ -20,8 +20,8 @@ describe('scene', () => {
         }
         const m = chooseBotMove(playerView(s, s.turn));
         const next = applyMove(s, s.turn, m.card, m.capture);
-        for (const you of [0, 1] as const) {
-          const steps = moveSteps(playerView(s, you), playerView(next, you));
+        for (const [you, sleigh] of [[0, false], [1, false], [0, true], [1, true]] as const) {
+          const steps = moveSteps(playerView(s, you), playerView(next, you), { sleigh });
           for (const st of steps) checkScene(st.scene);
 
           const last = steps.at(-1)!;
@@ -73,6 +73,39 @@ describe('banner di scopa e settebello', () => {
     const next = applyMove(s, 1, '9S', []);
     expect(next.lastMove?.leftover).toContain('7D');
     expect(moveSteps(playerView(s, 0), playerView(next, 0)).some((st) => st.scene.banner)).toBe(false);
+  });
+});
+
+describe('slitta di Babbo Natale (tema di Natale)', () => {
+  const s: GameState = { ...newGame({ seed: 1, series: 10, dealer: 1 }), turn: 0, hands: [['7C', '2C', '3C'], ['1S', '2S', '3S']], table: ['3B', '4B'] };
+  const next = applyMove(s, 0, '7C', ['3B', '4B']);
+  const total = (steps: { hold: number }[]) => steps.reduce((t, st) => t + st.hold, 0);
+
+  it('con la scopa arriva, si prende le carte e le lascia nel mazzetto', () => {
+    const steps = moveSteps(playerView(s, 0), playerView(next, 0), { sleigh: true });
+    const withSleigh = steps.filter((st) => st.scene.sleigh);
+    expect(withSleigh).toHaveLength(2);
+    expect(withSleigh[0].scene.sleigh).toEqual(withSleigh[1].scene.sleigh);
+    expect(withSleigh[0].scene.sleigh).toMatchObject({ cards: ['7C', '3B', '4B'], at: { kind: 'stack' } });
+    // Arrivo: le carte sono ancora sul tavolo; partenza: le porta la slitta.
+    const ids = (i: number) => withSleigh[i].scene.sprites.map((sp) => sp.id);
+    expect(ids(0)).toEqual(expect.arrayContaining(['7C', '3B', '4B']));
+    expect(ids(1)).not.toEqual(expect.arrayContaining(['7C']));
+    expect(ids(1).filter((id) => ['7C', '3B', '4B'].includes(id))).toEqual([]);
+    expect(withSleigh[0].hold + withSleigh[1].hold).toBe(TIMING.sleighIn + TIMING.sleighPick + TIMING.sleighOut);
+    // Dopo: nel mazzetto, la carta giocata di traverso e senza rivolare dalla mano.
+    const after = steps[steps.indexOf(withSleigh[1]) + 1].scene.sprites;
+    expect(after.find((sp) => sp.id === '7C')).toMatchObject({ spot: { kind: 'pile', owner: 0, scopa: 0 }, from: undefined });
+    expect(after.find((sp) => sp.id === '3B')).toMatchObject({ spot: { kind: 'pile', owner: 0 } });
+    // 3,6 s di slitta al posto della pausa e del volo nel mazzetto della scopa classica.
+    expect(total(steps) - total(moveSteps(playerView(s, 0), playerView(next, 0)))).toBeGreaterThan(2500);
+  });
+
+  it('senza tema di Natale, o senza scopa, niente slitta', () => {
+    expect(moveSteps(playerView(s, 0), playerView(next, 0)).some((st) => st.scene.sleigh)).toBe(false);
+    const plain = { ...s, table: ['3B', '4B', '1B'] as Card[] };
+    const take = applyMove(plain, 0, '7C', ['3B', '4B']);
+    expect(moveSteps(playerView(plain, 0), playerView(take, 0), { sleigh: true }).some((st) => st.scene.sleigh)).toBe(false);
   });
 });
 

@@ -5,12 +5,14 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { type Bubble, type Heart } from '@/components/board';
 import { ChatPanel } from '@/components/chat-panel';
+import { SLEIGH_IMAGE } from '@/components/christmas';
 import { GameTable } from '@/components/game-table';
 import { LoveButton } from '@/components/love-button';
 import { MenuButton } from '@/components/menu-button';
 import { RoundSummary } from '@/components/round-summary';
 import { SeriesHistory } from '@/components/series-history';
-import { preloadStickers } from '@/constants/card-images';
+import { preloadImages, preloadStickers } from '@/constants/card-images';
+import { TABLE_LOOKS } from '@/constants/table-themes';
 import { Spacing, Table } from '@/constants/theme';
 import { useTableScene } from '@/game/use-table-scene';
 import { ERROR_TEXT, type OnlineState, inviteLink, online, useOnline } from '@/online/client';
@@ -121,7 +123,7 @@ function WaitingRoom({ room }: { room: RoomInfo }) {
 }
 
 function OnlineGame({ room, view, state }: { room: RoomInfo; view: PlayerView; state: OnlineState }) {
-  const { scene, shown, busy } = useTableScene(view);
+  const { scene, shown, busy } = useTableScene(view, { sleigh: room.theme === 'christmas' });
   const waitingText = useWaitingText(state.waitingSince);
   // Mossa inviata e non ancora confermata dal server: niente altri tocchi.
   const [sentFor, setSentFor] = useState<number | null>(null);
@@ -149,6 +151,10 @@ function OnlineGame({ room, view, state }: { room: RoomInfo; view: PlayerView; s
   useEffect(() => {
     if (stickerToken) preloadStickers(stickerToken);
   }, [stickerToken]);
+  // La slitta deve essere già scaricata quando arriva la prima scopa.
+  useEffect(() => {
+    if (room.theme === 'christmas') preloadImages([TABLE_LOOKS.christmas.texture, SLEIGH_IMAGE]);
+  }, [room.theme]);
   const bubbles: Pair<Bubble | null> = [bubbleOf(0), bubbleOf(1)];
   if (opponentTyping) bubbles[other(room.you)] = { id: -1, text: '', typing: true };
 
@@ -206,6 +212,7 @@ function OnlineGame({ room, view, state }: { room: RoomInfo; view: PlayerView; s
         bubbles={bubbles}
         typingName={opponentTyping ? (room.names[other(room.you)] ?? null) : null}
         hearts={hearts}
+        theme={room.theme}
         headerRight={
           <>
             <SeriesHistory view={shown} names={names} results={results} />

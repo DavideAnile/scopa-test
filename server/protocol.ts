@@ -4,6 +4,9 @@
 import { type Card, type Pair, type PlayerIndex, type PlayerView, type SeriesLength, isCard } from '../supabase/functions/_shared/scopa/index.ts';
 
 export const MAX_CHAT_LENGTH = 500;
+/** Tema del tavolo, scelto da chi crea la partita. */
+export const TABLE_THEMES = ['classic', 'christmas'] as const;
+export type TableTheme = (typeof TABLE_THEMES)[number];
 /** Reazioni possibili ai messaggi della chat (una per giocatore e per messaggio). */
 export const REACTIONS = ['❤️', '😂', '😮', '😢', '👍', '🔥'] as const;
 const STICKER_ID = /^[a-z0-9-]{1,60}$/;
@@ -30,7 +33,7 @@ export function stickersAllowed(names: readonly (string | null | undefined)[]): 
 export type ClientMsg =
   /** `password` (se l'utente ha fatto il login) serve per creare partite; il nome può essere ancora vuoto. */
   | { t: 'hello'; playerId: string; name: string; password?: string }
-  | { t: 'create'; series: SeriesLength }
+  | { t: 'create'; series: SeriesLength; theme?: TableTheme }
   | { t: 'join'; code: string }
   | { t: 'play'; card: Card; capture: Card[]; moveNo: number }
   /** Un messaggio di testo oppure uno sticker (id del pacchetto incluso nell'app). */
@@ -84,6 +87,7 @@ export function matchScore(results: readonly SeriesResult[]): { won: Pair<number
 export interface RoomInfo {
   code: string;
   series: SeriesLength;
+  theme: TableTheme;
   you: PlayerIndex;
   names: Pair<string | null>;
   connected: Pair<boolean>;
@@ -157,8 +161,11 @@ export function parseClientMsg(raw: unknown): ClientMsg | null {
       if (!isString(m.playerId, 64) || name === null) return null;
       return isString(m.password, 200) ? { t: 'hello', playerId: m.playerId, name, password: m.password } : { t: 'hello', playerId: m.playerId, name };
     }
-    case 'create':
-      return m.series === 10 ? { t: 'create', series: m.series } : null;
+    case 'create': {
+      if (m.series !== 10) return null;
+      if (m.theme === undefined) return { t: 'create', series: m.series };
+      return (TABLE_THEMES as readonly unknown[]).includes(m.theme) ? { t: 'create', series: m.series, theme: m.theme as TableTheme } : null;
+    }
     case 'join':
       return isString(m.code, 8) ? { t: 'join', code: m.code.trim().toUpperCase() } : null;
     case 'play':

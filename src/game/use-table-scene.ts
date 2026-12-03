@@ -2,7 +2,7 @@ import { useEffect, useState, useSyncExternalStore } from 'react';
 
 import type { PlayerView } from '@scopa';
 
-import { type Scene, type Step, dealRoundSteps, moveSteps, restScene } from './scene';
+import { type MoveOptions, type Scene, type Step, dealRoundSteps, moveSteps, restScene } from './scene';
 
 export interface SceneSnapshot {
   scene: Scene;
@@ -20,9 +20,11 @@ class ScenePlayer {
   private running = false;
   private last: PlayerView;
   private snapshot: SceneSnapshot;
+  private options: MoveOptions;
 
-  constructor(view: PlayerView) {
+  constructor(view: PlayerView, options: MoveOptions) {
     this.last = view;
+    this.options = options;
     const empty: Scene = { ...restScene(view), sprites: [], deckCount: 40 };
     this.snapshot = { scene: empty, shown: view, busy: true };
     this.queue = view.status === 'playing' ? dealRoundSteps(view) : [{ scene: restScene(view), hold: 0, view }];
@@ -48,7 +50,7 @@ class ScenePlayer {
     }
     this.last = view;
     if (view.moveNo === prev.moveNo + 1) {
-      this.queue.push(...moveSteps(prev, view));
+      this.queue.push(...moveSteps(prev, view, this.options));
     } else if (view.moveNo > 0 && view.moveNo === prev.moveNo && view.roundNo === prev.roundNo + 1) {
       // "Continua": partita successiva della serie, si distribuisce dal mazzo.
       this.queue.push(...dealRoundSteps(view));
@@ -91,8 +93,9 @@ class ScenePlayer {
   }
 }
 
-export function useTableScene(view: PlayerView) {
-  const [player] = useState(() => new ScenePlayer(view));
+/** `options` si leggono solo all'inizio (il tema non cambia durante la partita). */
+export function useTableScene(view: PlayerView, options: MoveOptions = {}) {
+  const [player] = useState(() => new ScenePlayer(view, options));
 
   useEffect(() => {
     player.start();

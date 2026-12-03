@@ -16,13 +16,15 @@ import Animated, {
 } from 'react-native-reanimated';
 
 import { CardBack, CardFace, cardBox } from '@/components/playing-card';
+import { ChristmasTable, SantaSleigh } from '@/components/christmas';
 import { FlyingHeart, Sparkles, SweepingBroom } from '@/components/table-effects';
+import { TABLE_LOOKS } from '@/constants/table-themes';
 import { CARD_ASPECT } from '@/constants/card-images';
 import { stickerUri } from '@/online/stickers';
 import { Table } from '@/constants/theme';
 import type { PileInfo, Scene, Spot, Sprite } from '@/game/scene';
 import { type Card, type Pair, type PlayerIndex, SETTEBELLO, other } from '@scopa';
-import { avatarFor } from '@server/protocol';
+import { type TableTheme, avatarFor } from '@server/protocol';
 
 const OPP_SCALE = 0.62;
 const PILE_SCALE = 0.6;
@@ -187,9 +189,10 @@ type Props = {
   stickerToken?: string | null;
   /** Cuori in volo da un avatar all'altro. */
   hearts?: readonly Heart[];
+  theme?: TableTheme;
 };
 
-export function Board({ scene, onPressCard, highlighted, names, bubbles, stickerToken, hearts }: Props) {
+export function Board({ scene, onPressCard, highlighted, names, bubbles, stickerToken, hearts, theme = 'classic' }: Props) {
   const stickerSrc = (id: string | null | undefined) => {
     const uri = id && stickerToken ? stickerUri(id, stickerToken) : null;
     return uri ? { uri } : null;
@@ -201,6 +204,8 @@ export function Board({ scene, onPressCard, highlighted, names, bubbles, sticker
   };
   const me = scene.you;
   const opp = other(me);
+  // A Natale i nomi stanno in un'etichetta scura: altrimenti sulla neve del bordo non si leggono.
+  const framedNames = theme === 'christmas';
   // Dove si trova il 7 di denari in questa scena (per le scintille del settebello).
   const sevenSprite = scene.sprites.find((s) => s.card === SETTEBELLO);
   const settebello = layout && sevenSprite ? spotPlace(layout, sevenSprite.spot, me, scene.dealer) : null;
@@ -212,12 +217,33 @@ export function Board({ scene, onPressCard, highlighted, names, bubbles, sticker
           <View
             style={[
               styles.tableFelt,
-              { left: layout.table.x, top: layout.table.y, width: layout.table.w, height: layout.table.h },
+              {
+                left: layout.table.x,
+                top: layout.table.y,
+                width: layout.table.w,
+                height: layout.table.h,
+                backgroundColor: TABLE_LOOKS[theme].table,
+              },
             ]}
           />
+          {theme === 'christmas' && <ChristmasTable area={layout.table} width={layout.w} height={layout.h} />}
           <Deck layout={layout} count={scene.deckCount} mine={scene.dealer === me} />
-          <Pile layout={layout} pile={scene.piles[opp]} mine={false} name={names[opp]} avatar={stickerSrc(avatarFor(names[opp], names[me]))} />
-          <Pile layout={layout} pile={scene.piles[me]} mine name={names[me]} avatar={stickerSrc(avatarFor(names[me], names[opp]))} />
+          <Pile
+            layout={layout}
+            pile={scene.piles[opp]}
+            mine={false}
+            name={names[opp]}
+            avatar={stickerSrc(avatarFor(names[opp], names[me]))}
+            framed={framedNames}
+          />
+          <Pile
+            layout={layout}
+            pile={scene.piles[me]}
+            mine
+            name={names[me]}
+            avatar={stickerSrc(avatarFor(names[me], names[opp]))}
+            framed={framedNames}
+          />
           {scene.sprites.map((sprite) => (
             <SpriteView
               key={sprite.id}
@@ -233,6 +259,7 @@ export function Board({ scene, onPressCard, highlighted, names, bubbles, sticker
             const bubble = bubbles?.[p];
             return bubble ? (
               <PileBubble
+                framed={framedNames}
                 key={p}
                 layout={layout}
                 mine={p === me}
@@ -244,8 +271,18 @@ export function Board({ scene, onPressCard, highlighted, names, bubbles, sticker
             ) : null;
           })}
           {/* Effetti delle prese speciali: la scopa che spazza, le scintille attorno al settebello. */}
-          {scene.banner && scene.banner.kind !== 'settebello' && (
+          {theme !== 'christmas' && scene.banner && scene.banner.kind !== 'settebello' && (
             <SweepingBroom key={`broom-${scene.banner.key}`} area={layout.table} />
+          )}
+          {scene.sleigh && (
+            <SantaSleigh
+              key={scene.sleigh.key}
+              at={spotPlace(layout, scene.sleigh.at, me, scene.dealer)}
+              cards={scene.sleigh.cards}
+              fromLeft={scene.sleigh.fromLeft}
+              width={layout.w}
+              cardW={layout.cardW}
+            />
           )}
           {scene.banner && scene.banner.kind !== 'scopa' && settebello && (
             <Sparkles key={`sparkles-${scene.banner.key}`} x={settebello.x} y={settebello.y} size={layout.cardW} />
@@ -256,7 +293,11 @@ export function Board({ scene, onPressCard, highlighted, names, bubbles, sticker
               entering={ZoomIn.springify().damping(12)}
               exiting={FadeOut.duration(250)}
               pointerEvents="none"
-              style={[styles.bannerWrap, { top: layout.table.y, height: layout.table.h, width: layout.w }]}>
+              style={[
+                styles.bannerWrap,
+                // A Natale la scritta sta in alto, così la slitta all'altezza delle carte si vede tutta.
+                { top: layout.table.y, height: theme === 'christmas' ? layout.table.h * 0.4 : layout.table.h, width: layout.w },
+              ]}>
               {scene.banner.kind !== 'scopa' && <SettebelloBanner width={layout.w} />}
               {scene.banner.kind !== 'settebello' && <Text style={styles.banner}>SCOPA!</Text>}
             </Animated.View>
@@ -378,12 +419,15 @@ function Pile({
   mine,
   name,
   avatar,
+  framed,
 }: {
   layout: Layout;
   pile: PileInfo;
   mine: boolean;
   name: string;
   avatar: { uri: string } | null;
+  /** Nome in un'etichetta scura (tema di Natale). */
+  framed: boolean;
 }) {
   const p = pilePlace(layout, mine);
   const w = layout.cardW * PILE_SCALE;
@@ -411,7 +455,7 @@ function Pile({
       <View style={[styles.pileLabel, mine ? { bottom: h + 6 } : { top: h + 6 }]}>
         <View style={styles.nameRow}>
           {avatar && <Image source={avatar} style={styles.avatar} contentFit="cover" />}
-          <Text style={styles.pileName} numberOfLines={1}>
+          <Text style={[styles.pileName, framed && styles.pileNameFramed]} numberOfLines={1}>
             {name}
           </Text>
         </View>
@@ -435,6 +479,7 @@ function PileBubble({
   bubble,
   avatar,
   sticker,
+  framed,
 }: {
   layout: Layout;
   mine: boolean;
@@ -442,6 +487,8 @@ function PileBubble({
   bubble: Bubble;
   avatar: boolean;
   sticker: { uri: string } | null;
+  /** Come l'etichetta del nome nel mazzetto, perché la nuvoletta parta subito dopo. */
+  framed: boolean;
 }) {
   const p = pilePlace(layout, mine);
   const w = layout.cardW * PILE_SCALE;
@@ -454,7 +501,7 @@ function PileBubble({
         <View style={styles.spacer}>
           <View style={styles.nameRow}>
             {avatar && <View style={styles.avatar} />}
-            <Text style={styles.pileName} numberOfLines={1}>
+            <Text style={[styles.pileName, framed && styles.pileNameFramed]} numberOfLines={1}>
               {name}
             </Text>
           </View>
@@ -521,8 +568,7 @@ const styles = StyleSheet.create({
   tableFelt: {
     position: 'absolute',
     borderRadius: 22,
-    // Area di gioco un po' più scura del panno, con l'ombra ai bordi per dare profondità.
-    backgroundColor: 'rgba(10, 45, 27, 0.55)',
+    // Area di gioco un po' più scura del panno (colore dal tema), con l'ombra ai bordi per dare profondità.
     borderWidth: 1,
     borderColor: '#FFFFFF14',
     boxShadow: 'inset 0 0 36px rgba(0, 0, 0, 0.5)',
@@ -536,7 +582,17 @@ const styles = StyleSheet.create({
   pileLayer: { position: 'absolute', boxShadow: '1px 1px 2px rgba(0, 0, 0, 0.35)', borderRadius: 4 },
   emptyPile: { borderWidth: 1.5, borderStyle: 'dashed', borderColor: '#FFFFFF40', backgroundColor: 'transparent' },
   pileLabel: { position: 'absolute', left: -8, width: 130, gap: 1 },
-  pileName: { color: Table.feltText, fontSize: 12, fontWeight: 700, flexShrink: 1 },
+  pileNameFramed: { backgroundColor: 'rgba(70, 4, 16, 0.75)', paddingHorizontal: 5, borderRadius: 6, overflow: 'hidden' },
+  pileName: {
+    color: Table.feltText,
+    fontSize: 12,
+    fontWeight: 700,
+    flexShrink: 1,
+    // Leggibile anche sopra la neve del tema di Natale.
+    textShadowColor: 'rgba(0, 0, 0, 0.75)',
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 3,
+  },
   nameRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   avatar: { width: AVATAR, height: AVATAR, borderRadius: AVATAR / 2, borderWidth: 1.5, borderColor: Table.cardFace, backgroundColor: Table.feltDark },
   pileCount: { color: Table.accent, fontSize: 12, fontWeight: 800 },

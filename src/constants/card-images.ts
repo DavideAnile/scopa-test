@@ -71,6 +71,11 @@ export function preloadCardImages() {
   preloadModules([...Object.values(CARD_IMAGES), HEART_3D]);
 }
 
+/** Altre immagini da avere pronte prima che servano (es. la slitta del tema di Natale). */
+export function preloadImages(modules: ImageAsset[]) {
+  preloadModules(modules);
+}
+
 /** Sticker della chat: si scaricano solo quando sono disponibili (login o partita con Davide). */
 export function preloadStickers(token: string) {
   const uris = STICKER_IDS.map((id) => stickerUri(id, token)).filter((u): u is string => u !== null);

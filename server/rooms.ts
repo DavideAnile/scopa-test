@@ -21,6 +21,7 @@ import {
   type RoomInfo,
   type SeriesResult,
   type ServerMsg,
+  type TableTheme,
   matchScore,
   stickersAllowed,
 } from './protocol.ts';
@@ -38,6 +39,7 @@ interface Seat {
 interface Room {
   code: string;
   series: SeriesLength;
+  theme: TableTheme;
   seats: [Seat, Seat | null];
   game: GameState | null;
   chat: ChatMessage[];
@@ -119,7 +121,7 @@ export class Lobby {
     switch (msg.t) {
       case 'create':
         if (this.deps.password !== undefined && !this.authorized.has(playerId)) return this.error(playerId, 'not_authorized');
-        return this.create(playerId, msg.series);
+        return this.create(playerId, msg.series, msg.theme ?? 'classic');
       case 'join':
         return this.join(playerId, msg.code);
       case 'history':
@@ -232,7 +234,7 @@ export class Lobby {
     return this.rooms.size;
   }
 
-  private create(playerId: string, series: SeriesLength): Outgoing[] {
+  private create(playerId: string, series: SeriesLength, theme: TableTheme): Outgoing[] {
     const out = this.leave(playerId, false);
     let code: string;
     do {
@@ -241,6 +243,7 @@ export class Lobby {
     const room: Room = {
       code,
       series,
+      theme,
       seats: [{ id: playerId, name: this.names.get(playerId)! }, null],
       game: null,
       chat: [],
@@ -324,6 +327,7 @@ export class Lobby {
     return {
       code: room.code,
       series: room.series,
+      theme: room.theme,
       you,
       names: [room.seats[0].name, room.seats[1]?.name ?? null],
       connected: [this.online.has(room.seats[0].id), !!room.seats[1] && this.online.has(room.seats[1].id)],
