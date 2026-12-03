@@ -1,4 +1,4 @@
-// Tema di Natale: tappetino con Babbo Natale e renne, neve sui bordi, nevicata leggera e la slitta
+// Tema di Natale: tappetino con Babbo Natale e renne, neve sui bordi, nevicata continua e la slitta
 // che passa a prendersi le carte quando si fa scopa.
 
 import { Image } from 'expo-image';
@@ -7,7 +7,6 @@ import { StyleSheet, Text, View } from 'react-native';
 import Animated, {
   Easing,
   type SharedValue,
-  interpolate,
   useAnimatedStyle,
   useSharedValue,
   withDelay,
@@ -17,6 +16,7 @@ import Animated, {
 } from 'react-native-reanimated';
 
 import { CardFace, cardBox } from '@/components/playing-card';
+import { Snowfall } from '@/components/snowfall';
 import { TIMING } from '@/game/scene';
 import type { Card } from '@scopa';
 
@@ -83,46 +83,6 @@ export function ChristmasTable({ area, width, height }: { area: Area; width: num
       </View>
       <Snowfall width={width} height={height} />
     </>
-  );
-}
-
-const FLAKES = 14;
-
-function Snowfall({ width, height }: { width: number; height: number }) {
-  const [flakes] = useState(() =>
-    Array.from({ length: FLAKES }, (_, i) => ({
-      x: noise(i + 200) * width,
-      size: 9 + noise(i + 300) * 9,
-      duration: 7000 + noise(i + 400) * 5000,
-      delay: noise(i + 500) * 6000,
-      sway: 10 + noise(i + 600) * 20,
-    })),
-  );
-  return (
-    <View style={StyleSheet.absoluteFill} pointerEvents="none">
-      {flakes.map((f, i) => (
-        <Flake key={i} {...f} height={height} />
-      ))}
-    </View>
-  );
-}
-
-function Flake({ x, size, duration, delay, sway, height }: { x: number; size: number; duration: number; delay: number; sway: number; height: number }) {
-  const t = useSharedValue(0);
-  useEffect(() => {
-    t.set(withDelay(delay, withRepeat(withTiming(1, { duration, easing: Easing.linear }), -1, false)));
-  }, [t, delay, duration]);
-  const style = useAnimatedStyle(() => {
-    const v = t.get();
-    return {
-      opacity: v === 0 ? 0 : interpolate(v, [0, 0.1, 0.85, 1], [0, 0.7, 0.7, 0]),
-      transform: [{ translateX: x + Math.sin(v * Math.PI * 3) * sway }, { translateY: -20 + v * (height + 40) }],
-    };
-  });
-  return (
-    <Animated.View style={[styles.anchor, style]}>
-      <Text style={[styles.flake, { fontSize: size }]}>❄</Text>
-    </Animated.View>
   );
 }
 
@@ -315,7 +275,6 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
     boxShadow: '0 2px 4px rgba(40, 0, 10, 0.35), inset 0 -3px 4px rgba(170, 200, 230, 0.7)',
   },
-  flake: { color: '#FFFFFF' },
   sleighLayer: { zIndex: 1000 },
   sleigh: { position: 'absolute', left: 0, top: SLEIGH_TOP, width: SLEIGH_W, height: SLEIGH_H },
   santa: { position: 'absolute', left: 72, top: SLEIGH_TOP, fontSize: 52 },
